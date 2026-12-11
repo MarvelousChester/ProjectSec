@@ -25,7 +25,10 @@ jobs:
 
       - name: Build with Build Wrapper
         # Fresh checkout, so this is a clean build of the Makefile in Project/
-        run: build-wrapper-linux-x86-64 --out-dir "${{ env.BUILD_WRAPPER_OUT_DIR }}" make -C Project
+        # The runner's GCC 14 turns some legacy-C warnings (e.g. -Wreturn-mismatch in
+        # userFunctions.c) into errors; -fpermissive keeps them as warnings so the
+        # build matches the Makefile's intent. Sonar still reports the issues.
+        run: build-wrapper-linux-x86-64 --out-dir "${{ env.BUILD_WRAPPER_OUT_DIR }}" make -C Project CXXFLAGS="-Wall -g -m32 -fpermissive"
 
       - name: SonarQube Cloud scan
         uses: SonarSource/sonarqube-scan-action@v8.5.1
