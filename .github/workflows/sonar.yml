@@ -1,0 +1,38 @@
+name: SonarQube Cloud
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+jobs:
+  sonar:
+    name: Build and analyze
+    runs-on: ubuntu-latest
+    env:
+      BUILD_WRAPPER_OUT_DIR: bw-output
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # full history improves analysis relevancy
+
+      - name: Install 32-bit build support (Makefile uses -m32)
+        run: sudo apt-get update && sudo apt-get install -y gcc-multilib
+
+      - name: Install Build Wrapper
+        uses: SonarSource/sonarqube-scan-action/install-build-wrapper@v8.5.1
+
+      - name: Build with Build Wrapper
+        # Fresh checkout, so this is a clean build of the Makefile in Project/
+        # The runner's GCC 14 turns some legacy-C warnings (e.g. -Wreturn-mismatch in
+        # userFunctions.c) into errors; -fpermissive keeps them as warnings so the
+        # build matches the Makefile's intent. Sonar still reports the issues.
+        run: build-wrapper-linux-x86-64 --out-dir "${{ env.BUILD_WRAPPER_OUT_DIR }}" make -C Project CXXFLAGS="-Wall -g -m32 -fpermissive"
+
+      - name: SonarQube Cloud scan
+        uses: SonarSource/sonarqube-scan-action@v8.5.1
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          # Project lives in the SonarQube Cloud US region
+          SONAR_HOST_URL: https://sonarqube.us
