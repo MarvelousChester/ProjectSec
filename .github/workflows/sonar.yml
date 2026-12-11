@@ -31,3 +31,5 @@ jobs:
         uses: SonarSource/sonarqube-scan-action@v8.5.1
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          # Project lives in the SonarQube Cloud US region
+          SONAR_HOST_URL: https://sonarqube.us
