@@ -1,0 +1,47 @@
+name: SonarQube
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    types: [opened, synchronize, reopened]
+jobs:
+  build:
+    name: Analyze
+    # Linux runner: the Makefile builds 32-bit (-m32) with gcc
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # secretless (OIDC) auth to SonarQube Cloud
+    env:
+      BUILD_WRAPPER_OUT_DIR: bw-output
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          fetch-depth: 0  # Shallow clones should be disabled for a better relevancy of analysis
+      - name: Cache SonarQube packages
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.sonar/cache
+          key: ${{ runner.os }}-sonar
+          restore-keys: ${{ runner.os }}-sonar
+      - name: Install 32-bit build support (Makefile uses -m32)
+        run: sudo apt-get update && sudo apt-get install -y gcc-multilib
+      - name: Install Build Wrapper
+        uses: SonarSource/sonarqube-scan-action/install-build-wrapper@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+      - name: Build with Build Wrapper
+        # The runner's GCC 14 turns some legacy-C warnings (e.g. -Wreturn-mismatch in
+        # userFunctions.c) into errors; -fpermissive keeps them as warnings.
+        run: build-wrapper-linux-x86-64 --out-dir "${{ env.BUILD_WRAPPER_OUT_DIR }}" make -C Project CXXFLAGS="-Wall -g -m32 -fpermissive"
+      - uses: SonarSource/sonarqube-auth-action@v1.2
+        id: auth
+        with:
+          sonar-region: us
+      - name: SonarQube Scan
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        with:
+          args: >
+            -Dsonar.organization=${{ steps.auth.outputs.organization }}
+            -Dsonar.projectKey=${{ steps.auth.outputs.project-key }}
+            -Dsonar.cfamily.compile-commands=${{ env.BUILD_WRAPPER_OUT_DIR }}/compile_commands.json
+            -Dsonar.exclusions=${{ env.BUILD_WRAPPER_OUT_DIR }}/**
